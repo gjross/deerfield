@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<title>Deerfield Lights Walk</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d0f14; --surface: #161922; --text: #ffffff; --text-2: #c9c6bb; --muted: #8f8c84;
+  --border: #2a2d36; --btn: #252833; --btn-text: #ffffff;
+  --primary: #f2b233; --primary-text: #1a1200;          /* string-light gold */
+  --route: #ffc94d; --done: #6b5a2e; --me: #4aa3ff; --warn: #fab219; --good: #3fbf5a; --red: #ff6b6b;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body {
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding: max(12px, env(safe-area-inset-top)) 16px 32px;
+  -webkit-text-size-adjust: 100%;
+}
+main { max-width: 640px; margin: 0 auto; }
+h1 { font-size: 21px; margin: 0; letter-spacing: -.01em; }
+h2 { font-size: 15px; margin: 0; font-weight: 650; }
+a { color: var(--primary); }
+.sub { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+.actions { display: flex; gap: 8px; margin: 12px 0 6px; }
+button {
+  font: inherit; font-size: 14px; border: 0; border-radius: 10px; padding: 10px 12px;
+  background: var(--btn); color: var(--btn-text); cursor: pointer; white-space: nowrap;
+}
+button.primary { background: var(--primary); color: var(--primary-text); font-weight: 700; flex: 1; }
+button.on { background: var(--me); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+.status { min-height: 18px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.status.err { color: var(--warn); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.card-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+#map { width: 100%; aspect-ratio: 1 / 1.05; border-radius: 10px; overflow: hidden; background: #0b0b0b; }
+.leaflet-container { font: inherit; }
+.next { font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+.next .dist { color: var(--primary); }
+.then { color: var(--text-2); font-size: 14px; margin-top: 6px; }
+.bar { height: 8px; border-radius: 4px; background: var(--btn); margin-top: 12px; overflow: hidden; }
+.bar > div { height: 100%; width: 0; background: var(--primary); border-radius: 4px; transition: width .4s; }
+.prog { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.off { color: var(--warn); font-size: 14px; margin-top: 8px; }
+ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; }
+ol.steps li {
+  display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: baseline;
+  padding: 9px 4px; border-top: 1px solid var(--border); cursor: pointer;
+}
+ol.steps li:first-child { border-top: 0; }
+ol.steps li .n { width: 22px; height: 22px; border-radius: 50%; background: var(--btn); color: var(--text-2); font-size: 12px; display: grid; place-items: center; font-weight: 700; }
+ol.steps li .d { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+ol.steps li.done { opacity: .45; }
+ol.steps li.now { background: rgba(242,178,51,.10); border-radius: 8px; }
+ol.steps li.now .n { background: var(--primary); color: var(--primary-text); }
+ol.steps li .tip { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+table.wx { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+table.wx th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11px; padding: 0 4px 4px; }
+table.wx td { padding: 5px 4px; border-top: 1px solid var(--border); white-space: nowrap; }
+table.wx td.r, table.wx th.r { text-align: right; }
+.wet { color: var(--me); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); margin-top: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 16px; height: 4px; border-radius: 2px; display: inline-block; }
+.turnpin { width: 22px; height: 22px; border-radius: 50%; background: #1a1200; border: 2px solid var(--route); color: var(--route);
+  font: 700 11px/18px system-ui, sans-serif; text-align: center; box-shadow: 0 0 8px rgba(255,201,77,.6); }
+.carpin { font-size: 24px; line-height: 24px; text-align: center; filter: drop-shadow(0 0 4px #000); }
+.mepin { width: 18px; height: 18px; border-radius: 50%; background: var(--me); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(74,163,255,.25); }
+details summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+details li { color: var(--text-2); font-size: 13px; }
+details ul { padding-left: 18px; }
+footer { color: var(--muted); font-size: 11px; text-align: center; margin-top: 8px; }
+@media (max-width: 360px) {
+  body { padding-left: 10px; padding-right: 10px; }
+  button { padding: 10px 9px; font-size: 13px; }
+  .card { padding: 12px; }
+  .next { font-size: 20px; }
+}
+@media (min-width: 720px) {
+  main { max-width: 1100px; }
+  .cols { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; align-items: start; }
+  .actions { max-width: 520px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>✨ Deerfield Lights Walk</h1>
+    <div class="sub">Plano · Dec 1–30 · lights about 7–10 PM (some say 11 on weekends) · 1.9-mile loop</div>
+  </header>
+
+  <div class="actions">
+    <button id="btnFollow" class="primary">📍 Start walking</button>
+    <button id="btnWx">↻ Weather</button>
+  </div>
+  <div id="status" class="status"></div>
+
+  <div class="cols">
+  <div class="col">
+    <section class="card">
+      <div id="next" class="next">Park on Quincy Ln by Haun Elementary, or anywhere on the loop.</div>
+      <div id="then" class="then">Tap <b>Start walking</b> wherever you join the route. The guide picks up from there and takes you all the way around.</div>
+      <div id="offRoute" class="off" hidden></div>
+      <div id="progWrap" hidden>
+        <div class="bar"><div id="bar"></div></div>
+        <div class="prog"><span id="walked"></span><span id="left"></span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div id="map"></div>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--route)"></i>The walk</span>
+        <span><i class="sw" style="background:repeating-linear-gradient(90deg,var(--route) 0 5px,transparent 5px 9px)"></i>Old Pond shortcut</span>
+        <span>🚗 suggested parking</span>
+      </div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <div class="card-h"><h2>Turn by turn</h2><span class="muted small">tap a step to see it</span></div>
+      <ol id="steps" class="steps"></ol>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><h2>Tonight's weather</h2><span id="wxStamp" class="muted small"></span></div>
+      <div id="wxSum" class="small muted">Tap ↻ Weather for the walk window.</div>
+      <div id="wxTable"></div>
+    </section>
+
+    <details class="card">
+      <summary>Tips and how this works</summary>
+      <ul>
+        <li><b>Park anywhere.</b> The suggested spot is Quincy Ln by Haun Elementary; the busiest car lines come in off Legacy. Wherever you join, tap Start walking and the guide counts the loop from that point, so "left" means back to where you started.</li>
+        <li><b>The route</b> follows real streets from OpenStreetMap. Bettye Haun dead-ends at Penbrook Ct, so the walk jogs right, left on Parchment Trail and left on Adrian Way to reach Colonnade.</li>
+        <li><b>Short on time?</b> From Bettye Haun, take Old Pond Dr east straight to Archgate (the dashed line). That trims the loop to about 1.3 miles.</li>
+        <li><b>While walking,</b> the page keeps your screen on and follows your GPS. Nothing is sent anywhere; your location stays on your phone.</li>
+        <li>Cars crawl through these streets all night. Stay on the sidewalks and cross at corners.</li>
+      </ul>
+    </details>
+  </div>
+  </div>
+
+  <footer>
+    Map © Esri, HERE, Garmin, © OpenStreetMap contributors · Route: OpenStreetMap via FOSSGIS routing · Weather: NOAA NBM, ECMWF and GFS ensembles via Open-Meteo
+  </footer>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+'use strict';
+
+// ─── the route (OpenStreetMap, routed on foot) ──────────────────────────────
+const ROUTE = [[33.077994,-96.787752],[33.077946,-96.787698],[33.077982,-96.787649],[33.077979,-96.78762],[33.077961,-96.78762],[33.077892,-96.78755],[33.077836,-96.787504],[33.077777,-96.787463],[33.077681,-96.787411],[33.077586,-96.787369],[33.077463,-96.787333],[33.077343,-96.78732],[33.07723,-96.787329],[33.077161,-96.787339],[33.077126,-96.787351],[33.077105,-96.787358],[33.076984,-96.787402],[33.076827,-96.787465],[33.076802,-96.787445],[33.076782,-96.787487],[33.076739,-96.787497],[33.076746,-96.787581],[33.076281,-96.787601],[33.07589,-96.787618],[33.075465,-96.787614],[33.075445,-96.787613],[33.07504,-96.787598],[33.074612,-96.787592],[33.074199,-96.787586],[33.074196,-96.788883],[33.073773,-96.788876],[33.073341,-96.788869],[33.07336,-96.787629],[33.072938,-96.78762],[33.072527,-96.787612],[33.072135,-96.787616],[33.072098,-96.78762],[33.07193,-96.787636],[33.071709,-96.787642],[33.071684,-96.785318],[33.071682,-96.785168],[33.071679,-96.783547],[33.071681,-96.782708],[33.072097,-96.782716],[33.072108,-96.782717],[33.072536,-96.782725],[33.072953,-96.782729],[33.073376,-96.782733],[33.073781,-96.782732],[33.07422,-96.782731],[33.074622,-96.782732],[33.075035,-96.782733],[33.075045,-96.782308],[33.075456,-96.782316],[33.075902,-96.782324],[33.075913,-96.782786],[33.076292,-96.782781],[33.076738,-96.782774],[33.077131,-96.782773],[33.077579,-96.782772],[33.077683,-96.782763],[33.077975,-96.782768],[33.078192,-96.782772],[33.07835,-96.782759],[33.078409,-96.782759],[33.078614,-96.78269],[33.07874,-96.782635],[33.078823,-96.782583],[33.078878,-96.782545],[33.078949,-96.782496],[33.079023,-96.782449],[33.079095,-96.782405],[33.07923,-96.78233],[33.079413,-96.782239],[33.079534,-96.782196],[33.07967,-96.782165],[33.079743,-96.782156],[33.07982,-96.782146],[33.079743,-96.782156],[33.079744,-96.78222],[33.079745,-96.782601],[33.079745,-96.782729],[33.079746,-96.782748],[33.079748,-96.782784],[33.079739,-96.783283],[33.079738,-96.7833],[33.079733,-96.78338],[33.079728,-96.783442],[33.079727,-96.783458],[33.079714,-96.783625],[33.079681,-96.783958],[33.079676,-96.783982],[33.079671,-96.784009],[33.079592,-96.784488],[33.079587,-96.784519],[33.079571,-96.784582],[33.079554,-96.784643],[33.079552,-96.784656],[33.079541,-96.784717],[33.079484,-96.784917],[33.07942,-96.785138],[33.079409,-96.785174],[33.0794,-96.785207],[33.079343,-96.785385],[33.079317,-96.785455],[33.079246,-96.78566],[33.07913,-96.785927],[33.079092,-96.786011],[33.07905,-96.786092],[33.079013,-96.786167],[33.078926,-96.786325],[33.078822,-96.786501],[33.078713,-96.786661],[33.078687,-96.786691],[33.078671,-96.786727],[33.078627,-96.786789],[33.078571,-96.786858],[33.078266,-96.787261],[33.078221,-96.787327],[33.078163,-96.787398],[33.077992,-96.787619],[33.077979,-96.78762],[33.077982,-96.787649],[33.077946,-96.787698],[33.077994,-96.787752]];
+const TURN_IDX = [0, 26, 28, 29, 31, 32, 38, 42, 51, 52, 54, 55, 59, 76, 124];
+const SHORTCUT = [[33.07504,-96.787598],[33.075039,-96.785202],[33.075038,-96.783222],[33.075035,-96.782733]];
+
+const STEPS = [
+  { t: 'Start on Bettye Haun Dr at Quincy Ln', tip: 'By Haun Elementary. Head south.' },
+  { t: 'Cross Old Pond Dr, keep south on Bettye Haun', tip: 'Shortcut: Old Pond east to Archgate trims the loop to ~1.3 mi.' },
+  { t: 'Bettye Haun ends: right on Penbrook Ct' },
+  { t: 'Left on Parchment Trail' },
+  { t: 'Left on Adrian Way' },
+  { t: 'Right on Colonnade Dr' },
+  { t: 'Left on Hallmark Dr', tip: 'The long straight east, about a quarter mile.' },
+  { t: 'Left on Archgate Dr', tip: 'North, about a quarter mile.' },
+  { t: 'Right on Old Pond Dr', tip: 'Just a few steps.' },
+  { t: 'Left on Pathway Ln' },
+  { t: 'Left on Staten Island Ct' },
+  { t: 'Right on Tweedsgate Dr' },
+  { t: 'Tweedsgate jogs at Jenkins Dr: keep north' },
+  { t: 'Left on Quincy Ln', tip: 'West, back past the school.' },
+  { t: 'Back at the start', tip: '' },
+];
+const PARK = [33.07812, -96.78760];       // Quincy Ln at Bettye Haun Dr, by Haun Elementary
+const WALK_MPS = 1.25;                     // strolling pace, about 2.8 mph
+const TZ = 'America/Chicago';
+const LIGHTS = { on: 19, off: 22 };        // about 7–10 PM
+
+// ─── geometry ───────────────────────────────────────────────────────────────
+const D2R = Math.PI / 180, MLAT = 111320, MLON = MLAT * Math.cos(33.074 * D2R);
+const xy = p => [p[1] * MLON, p[0] * MLAT];
+const dist = (a, b) => Math.hypot((a[0] - b[0]) * MLAT, (a[1] - b[1]) * MLON);
+const CUM = [0];
+for (let i = 1; i < ROUTE.length; i++) CUM.push(CUM[i - 1] + dist(ROUTE[i - 1], ROUTE[i]));
+const LEN = CUM[CUM.length - 1];
+const TURN_AT = TURN_IDX.map(i => CUM[i]);
+
+// nearest point on the loop: {s (meters along), d (meters away)}; prefers staying near the last s
+function snap(p, near) {
+  const [px, py] = xy(p);
+  let best = null;
+  for (let i = 1; i < ROUTE.length; i++) {
+    const [ax, ay] = xy(ROUTE[i - 1]), [bx, by] = xy(ROUTE[i]);
+    const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1;
+    const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / L2));
+    const d = Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+    const s = CUM[i - 1] + t * (CUM[i] - CUM[i - 1]);
+    // where the loop passes near itself, a small penalty for jumping far from where we were
+    const jump = near == null ? 0 : Math.min(Math.abs(s - near), LEN - Math.abs(s - near));
+    const score = d + (jump > 120 ? 25 : 0);
+    if (!best || score < best.score) best = { s, d, score };
+  }
+  return best;
+}
+const pointAt = s => {
+  s = ((s % LEN) + LEN) % LEN;
+  let i = 1; while (i < CUM.length - 1 && CUM[i] < s) i++;
+  const f = (s - CUM[i - 1]) / (CUM[i] - CUM[i - 1] || 1);
+  return [ROUTE[i - 1][0] + f * (ROUTE[i][0] - ROUTE[i - 1][0]), ROUTE[i - 1][1] + f * (ROUTE[i][1] - ROUTE[i - 1][1])];
+};
+
+// ─── formatting ─────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const ft = m => m < 300 ? `${Math.round(m * 3.28084 / 10) * 10} ft` : `${(m / 1609.34).toFixed(m < 1600 ? 2 : 1)} mi`;
+const mins = m => `${Math.max(1, Math.round(m / WALK_MPS / 60))} min`;
+const fmtTime = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ });
+const fmtHour = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', timeZone: TZ }).replace(' ', ' ');
+const r0 = v => v == null ? '–' : Math.round(v).toString();
+function setStatus(msg, err) { const el = $('status'); el.textContent = msg || ''; el.classList.toggle('err', !!err); }
+
+// ─── map ────────────────────────────────────────────────────────────────────
+const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([33.0752, -96.7852], 16);
+const esri = layer => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_${layer}/MapServer/tile/{z}/{y}/{x}`,
+  { maxNativeZoom: 16, maxZoom: 19 });
+esri('Base').addTo(map);
+L.polyline(SHORTCUT, { color: '#ffc94d', weight: 3, opacity: .7, dashArray: '6 8' }).addTo(map);
+L.polyline(ROUTE, { color: '#ffc94d', weight: 14, opacity: .18 }).addTo(map);              // glow
+const doneLine = L.polyline([], { color: '#6b5a2e', weight: 5, opacity: 1 }).addTo(map);
+L.polyline(ROUTE, { color: '#ffc94d', weight: 4, opacity: .95 }).addTo(map);
+esri('Reference').addTo(map);
+// direction chevrons every ~150 m
+for (let s = 75; s < LEN; s += 150) {
+  const a = pointAt(s - 4), b = pointAt(s + 4);
+  const ang = Math.atan2((b[1] - a[1]) * MLON, (b[0] - a[0]) * MLAT) / D2R;
+  L.marker(pointAt(s), { interactive: false, icon: L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7],
+    html: `<div style="transform:rotate(${ang}deg);color:#1a1200;font:900 12px/14px system-ui;text-align:center;width:14px;height:14px;background:#ffc94d;border-radius:50%">▲</div>` }) }).addTo(map);
+}
+const turnMarkers = TURN_IDX.slice(0, -1).map((i, k) => L.marker(ROUTE[i], {
+  icon: L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: `<div class="turnpin">${k + 1}</div>` }),
+}).addTo(map).bindTooltip(STEPS[k].t, { direction: 'top', offset: [0, -10] }));
+L.marker(PARK, { icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 26], html: '<div class="carpin">🚗</div>' }) })
+  .addTo(map).bindTooltip('Suggested parking: Quincy Ln by Haun Elementary', { direction: 'top' });
+const meMarker = L.marker([0, 0], { icon: L.divIcon({ className: '', iconSize: [18, 18], iconAnchor: [9, 9], html: '<div class="mepin"></div>' }), zIndexOffset: 1000 });
+const fitLoop = () => { map.invalidateSize(); if (S.watch == null) map.fitBounds(L.latLngBounds(ROUTE).pad(0.06)); };
+map.fitBounds(L.latLngBounds(ROUTE).pad(0.06));
+window.addEventListener('load', fitLoop);
+window.addEventListener('resize', fitLoop);
+
+// ─── steps list ─────────────────────────────────────────────────────────────
+function renderSteps(activeIdx) {
+  $('steps').innerHTML = STEPS.map((st, k) => {
+    const legLen = k < TURN_AT.length - 1 ? TURN_AT[k + 1] - TURN_AT[k] : 0;
+    const cls = activeIdx == null ? '' : k < activeIdx ? 'done' : k === activeIdx ? 'now' : '';
+    return `<li class="${cls}" data-k="${k}"><span class="n">${k + 1}</span><span>${st.t}${st.tip ? `<span class="tip">${st.tip}</span>` : ''}</span>`
+      + `<span class="d">${legLen ? ft(legLen) : ''}</span></li>`;
+  }).join('');
+}
+$('steps').addEventListener('click', e => {
+  const li = e.target.closest('li'); if (!li) return;
+  const k = +li.dataset.k;
+  map.flyTo(ROUTE[TURN_IDX[k]], 18, { duration: .6 });
+  if (turnMarkers[k]) turnMarkers[k].openTooltip();
+  $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+renderSteps(null);
+
+// ─── following ──────────────────────────────────────────────────────────────
+const S = { watch: null, s0: null, s: null, lock: null, fix: null };
+try { const v = sessionStorage.getItem('walk.s0'); if (v != null) S.s0 = +v; } catch (e) { /* fine */ }
+
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !S.lock) { S.lock = await navigator.wakeLock.request('screen'); S.lock.addEventListener('release', () => { S.lock = null; }); }
+    if (!on && S.lock) { await S.lock.release(); S.lock = null; }
+  } catch (e) { /* not supported or refused: fine */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.watch != null) keepAwake(true); });
+
+function startFollow() {
+  if (!('geolocation' in navigator)) { setStatus('This browser has no location access.', true); return; }
+  setStatus('Finding you…');
+  S.watch = navigator.geolocation.watchPosition(onFix, err => {
+    setStatus(err.code === 1 ? 'Location permission was denied. Allow it for this site to follow along.' : 'Can’t get a location fix yet…', true);
+  }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+  $('btnFollow').textContent = '⏹ Stop'; $('btnFollow').classList.remove('primary'); $('btnFollow').classList.add('on');
+  keepAwake(true);
+}
+function stopFollow() {
+  if (S.watch != null) navigator.geolocation.clearWatch(S.watch);
+  S.watch = null; keepAwake(false);
+  $('btnFollow').textContent = '📍 Start walking'; $('btnFollow').classList.add('primary'); $('btnFollow').classList.remove('on');
+  setStatus('');
+}
+$('btnFollow').addEventListener('click', () => S.watch == null ? startFollow() : stopFollow());
+
+function onFix(pos) {
+  const p = [pos.coords.latitude, pos.coords.longitude], acc = pos.coords.accuracy;
+  S.fix = p;
+  meMarker.setLatLng(p); if (!map.hasLayer(meMarker)) meMarker.addTo(map);
+  setStatus(acc > 40 ? `GPS is rough (±${Math.round(acc)} m), hang on…` : `GPS ±${Math.round(acc)} m`);
+  const sn = snap(p, S.s);
+  if (sn.d > 60) {
+    // not on the loop yet: point them at it
+    const tgt = pointAt(sn.s);
+    $('offRoute').hidden = false;
+    $('offRoute').innerHTML = `You're ${ft(sn.d)} from the route. `
+      + `<a href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${tgt[0].toFixed(5)},${tgt[1].toFixed(5)}" target="_blank" rel="noopener">Walking directions to the nearest point</a>`;
+    if (S.s0 == null) {
+      $('next').textContent = 'Head to the route';
+      $('then').textContent = 'The gold line on the map. Start walking picks up as soon as you reach it.';
+    }
+    map.panTo(p, { animate: true });
+    return;
+  }
+  $('offRoute').hidden = true;
+  if (S.s0 == null) { S.s0 = sn.s; try { sessionStorage.setItem('walk.s0', String(S.s0)); } catch (e) { /* fine */ } }
+  S.s = sn.s;
+  guide();
+  map.panTo(p, { animate: true });
+}
+
+function guide() {
+  const done = ((S.s - S.s0) % LEN + LEN) % LEN;               // meters walked since joining
+  const left = LEN - done;
+  // next turn strictly ahead of us (turn 0 and the last one are the same spot)
+  let k = TURN_AT.findIndex((a, i) => i > 0 && a > S.s + 8);
+  if (k < 0) k = TURN_AT.length - 1;
+  const toTurn = TURN_AT[k] - S.s;
+  // the loop's own start is just a corner if you joined somewhere else
+  const joinedElsewhere = S.s0 > 30 && S.s0 < LEN - 30;
+  const st = k === STEPS.length - 1 && joinedElsewhere ? { t: 'Left on Bettye Haun Dr', tip: 'South, by the school.' } : STEPS[k];
+  const backHome = left < toTurn + 5;
+  $('next').innerHTML = backHome
+    ? `<span class="dist">${ft(left)}</span> back to where you started`
+    : `<span class="dist">${ft(toTurn)}</span>: ${st.t}`;
+  const after = STEPS[k + 1];
+  $('then').textContent = backHome ? 'Nearly done. Nice walk!' : (st.tip || (after ? `Then: ${after.t}` : ''));
+  $('progWrap').hidden = false;
+  $('bar').style.width = `${(100 * done / LEN).toFixed(1)}%`;
+  $('walked').textContent = `${ft(done)} walked`;
+  $('left').textContent = `${ft(left)} to go · ~${mins(left)}`;
+  renderSteps(k);
+  // dim what's behind us
+  const behind = [];
+  for (let x = 0; x <= done; x += 10) behind.push(pointAt(S.s0 + x));
+  doneLine.setLatLngs(behind);
+  doneLine.bringToFront();
+}
+
+// ─── weather for the lights window ──────────────────────────────────────────
+async function getJSON(url) {
+  const ac = new AbortController(), id = setTimeout(() => ac.abort(), 20000);
+  try { const r = await fetch(url, { signal: ac.signal, cache: 'no-store' }); if (!r.ok) throw new Error(r.status + ''); return await r.json(); }
+  finally { clearTimeout(id); }
+}
+async function weather() {
+  $('btnWx').disabled = true; setStatus('Pulling the forecast…');
+  try {
+    const q = 'latitude=33.0752&longitude=-96.7852&timezone=America%2FChicago&timeformat=unixtime&forecast_days=2';
+    const [det, ens] = await Promise.allSettled([
+      getJSON(`https://api.open-meteo.com/v1/forecast?${q}&temperature_unit=fahrenheit&wind_speed_unit=mph&models=ncep_nbm_conus,best_match`
+        + '&hourly=temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,weather_code&daily=sunset'),
+      getJSON(`https://ensemble-api.open-meteo.com/v1/ensemble?${q}&models=ecmwf_ifs025,gfs025&hourly=precipitation`),
+    ]);
+    if (det.status !== 'fulfilled') throw new Error('forecast unavailable');
+    const h = det.value.hourly, e = ens.status === 'fulfilled' ? ens.value.hourly : null;
+    const pick = v => i => h[`${v}_ncep_nbm_conus`]?.[i] ?? h[`${v}_best_match`]?.[i] ?? h[v]?.[i] ?? null;
+    const T = pick('temperature_2m'), F = pick('apparent_temperature'), W = pick('wind_speed_10m'), G = pick('wind_gusts_10m'), C = pick('weather_code');
+    const ek = e ? Object.keys(e).filter(k => k !== 'time') : [];
+    const now = Date.now();
+    // tonight's lights window, or tomorrow's once tonight's is over
+    const local = t => +new Date(t).toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: TZ });
+    const day = t => new Date(t).toLocaleDateString('en-US', { timeZone: TZ });
+    const rows = [];
+    for (let i = 0; i < h.time.length; i++) {
+      const t = h.time[i] * 1000, hr = local(t) % 24;
+      if (t + 3600e3 < now || hr < LIGHTS.on - 1 || hr > LIGHTS.off) continue;
+      if (rows.length && day(t) !== day(rows[0].t)) break;                 // one night only
+      const vals = ek.map(k => e[k][i + 1]).filter(v => v != null);     // precip is the hour before its stamp
+      rows.push({ t, temp: T(i), feels: F(i), wind: W(i), gust: G(i), code: C(i), wet: vals.length ? 100 * vals.filter(v => v >= 0.1).length / vals.length : null });
+      if (rows.length >= 6) break;
+    }
+    if (!rows.length) throw new Error('no forecast for the lights hours');
+    const wet = Math.max(...rows.map(r => r.wet ?? 0)), cold = Math.min(...rows.map(r => r.feels ?? 99));
+    const bits = [`${r0(Math.max(...rows.map(r => r.temp)))}° → ${r0(Math.min(...rows.map(r => r.temp)))}°F`, `feels like ${r0(cold)}° at the coldest`];
+    bits.push(wet < 10 ? 'dry' : `rain in up to ${Math.round(wet)}% of runs${wet >= 50 ? ' (the HOA says displays often stay off in heavy rain)' : ''}`);
+    const gust = Math.max(...rows.map(r => r.gust ?? 0));
+    if (gust >= 20) bits.push(`breezy, gusts to ${r0(gust)} mph`);
+    if (rows.some(r => r.code >= 95)) bits.push('⚡ thunder possible');
+    $('wxSum').innerHTML = `<b style="color:var(--text)">${bits.join(', ')}.</b>${cold <= 45 ? ' Hats and gloves.' : ''}`;
+    $('wxTable').innerHTML = '<table class="wx"><tr><th>Time</th><th>°F (feels)</th><th>Wind mph</th><th class="r">Rain</th></tr>'
+      + rows.map(r => `<tr><td>${fmtHour(r.t)}</td><td>${r0(r.temp)}° (${r0(r.feels)}°)</td><td>${r0(r.wind)} g${r0(r.gust)}</td>`
+        + `<td class="r ${r.wet >= 30 ? 'wet' : ''}">${r.wet == null ? '–' : Math.round(r.wet) + '%'}</td></tr>`).join('') + '</table>';
+    $('wxStamp').textContent = `${day(rows[0].t) === day(now) ? 'tonight' : new Date(rows[0].t).toLocaleDateString('en-US', { weekday: 'long', timeZone: TZ })} · pulled ${fmtTime(now)}`;
+    setStatus('');
+  } catch (err) {
+    setStatus('Weather failed: ' + err.message, true);
+  }
+  $('btnWx').disabled = false;
+}
+$('btnWx').addEventListener('click', weather);
+
+// ─── always the newest deploy ───────────────────────────────────────────────
+// GitHub Pages lets phones reuse a page for 10 minutes, and Android resumes tabs
+// and home-screen icons without reloading. So the page asks the server itself.
+async function newerDeploy() {
+  try {
+    const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+    const lm = Date.parse(r.headers.get('last-modified') || ''), mine = Date.parse(document.lastModified);
+    return isFinite(lm) && isFinite(mine) && lm > mine + 1000 ? lm : null;
+  } catch (e) { return null; }
+}
+// set when this page *is* the fresh copy (?fresh=<deploy>), read before the address is tidied
+const LOADED_FRESH = new URLSearchParams(location.search).get('fresh');
+async function ensureFresh() {
+  if (S.watch != null) return false;               // never yank the page out from under a walk
+  const lm = await newerDeploy();
+  if (!lm || LOADED_FRESH === String(lm)) return false;
+  const u = new URL(location.href);
+  u.searchParams.set('fresh', String(lm));
+  location.replace(u.toString());
+  return true;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ensureFresh(); });
+if (location.search) history.replaceState(null, '', location.pathname + location.hash);
+if (LOADED_FRESH) fetch(location.pathname, { cache: 'reload' }).catch(() => {});
+ensureFresh();
+</script>
+</body>
+</html>
